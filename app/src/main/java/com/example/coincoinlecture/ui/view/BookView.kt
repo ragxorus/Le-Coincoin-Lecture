@@ -45,13 +45,12 @@ fun BookView(
     borrowedLoans: List<GroupLoan>,
     onAdd: () -> Unit,
     onDeleteBook: (String) -> Unit,
-    // prêt à un membre d'un groupe (fenêtre de choix)
-    onLend: (book: Book, groupId: String, member: Member, maxDays: Int?) -> Unit,
-    // prêt à un utilisateur ayant un compte (écran BookLoanView)
-    onLendToUser: (bookId: String) -> Unit,
-    // supprime le prêt partagé quand on récupère le livre
-    onReturn: (bookId: String) -> Unit,
-    updateBookLoan: (String, String?, String?, LocalDate?, Int?) -> Unit
+    onLend: (book: Book, groupId: String, member: Member, maxDays: Int?) -> Unit,   // prêt à un membre d'un groupe (fenêtre de choix)
+    onLendToUser: (bookId: String) -> Unit,                                         // prêt à un utilisateur ayant un compte (écran BookLoanView)
+    onReturn: (bookId: String) -> Unit,                                             // supprime le prêt partagé quand on récupère le livre
+//    updateBookLoan: (String, String?, String?, LocalDate?, Int?) -> Unit,
+    loanToBook : (loan: GroupLoan) -> Book?,
+    bookToLoan : (loan: Book) -> GroupLoan?
 ) {
     // livre pour lequel on est en train de choisir l'emprunteur (null = pas de dialogue)
     var bookToLend by remember { mutableStateOf<Book?>(null) }
@@ -81,16 +80,19 @@ fun BookView(
                     Text("Livres empruntés", style = Typography.titleLarge, fontWeight = FontWeight.Bold)
                 }
                 items(borrowedLoans, key = { "loan-" + it.id }) { loan ->
-                    Card(modifier = Modifier.fillMaxWidth()) {
-                        Column(
-                            modifier = Modifier.padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(5.dp)
-                        ) {
-                            Text(loan.bookTitle, style = Typography.bodyLarge, fontWeight = FontWeight.Bold)
-                            Text("Auteur : ${loan.bookAuthor}", style = Typography.labelLarge)
-                            Text("Prêté par : ${loan.ownerName}", style = Typography.labelMedium)
-                            loan.startDate?.let { Text("Depuis le : $it", style = Typography.labelMedium) }
-                            loan.endDate?.let { Text("À rendre avant le : $it", style = Typography.labelMedium) }
+                    val b : Book?  = loanToBook(loan)
+                    if(b != null){
+                        Card(modifier = Modifier.fillMaxWidth()) {
+                            Column(
+                                modifier = Modifier.padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Text(b.title, style = Typography.bodyLarge, fontWeight = FontWeight.Bold)
+                                Text("Auteur : ${b.author}", style = Typography.labelLarge)
+                                Text("Prêté par : ${loan.ownerName}", style = Typography.labelMedium)
+                                loan.startDate?.let { Text("Depuis le : $it", style = Typography.labelMedium) }
+                                loan.endDate?.let { Text("À rendre avant le : $it", style = Typography.labelMedium) }
+                            }
                         }
                     }
                 }
@@ -101,7 +103,8 @@ fun BookView(
 
             // ---- mes livres
             items(accountState.books, key = { it.id }) { book ->
-                val iLentIt = book.lender != null && book.lender == accountState.pseudo
+                val gl :GroupLoan? = bookToLoan(book)
+//                val iLentIt = book.lender != null && book.lender == accountState.pseudo
 
                 Card(modifier = Modifier.fillMaxWidth()) {
                     Column(
@@ -118,17 +121,15 @@ fun BookView(
                             text = "Auteur : " + book.author,
                             style = Typography.labelLarge
                         )
-                        if (book.borrower != null && book.borrower != accountState.pseudo) {
-                            Text("Emprunté par : ${book.borrower}", style = Typography.labelMedium)
-                        }
-                        if (book.lender != null && book.lender != accountState.pseudo) {
-                            Text("Prêté par : ${book.lender}", style = Typography.labelMedium)
-                        }
-                        book.startDate?.let {
-                            Text("Depuis le : $it", style = Typography.labelMedium)
-                        }
-                        book.maxDays?.let {
-                            Text("Durée max : $it jours", style = Typography.labelMedium)
+                        if (gl != null) {
+                            Text("Emprunté par : ${gl.borrowerName}", style = Typography.labelMedium)
+                            Text("Prêté par : ${gl.ownerName}", style = Typography.labelMedium)
+                            gl.startDate?.let {
+                                Text("Depuis le : $it", style = Typography.labelMedium)
+                            }
+                            gl.maxDays?.let {
+                                Text("Durée max : $it jours", style = Typography.labelMedium)
+                            }
                         }
                     }
                     Row(
@@ -138,9 +139,9 @@ fun BookView(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        if (iLentIt) {
+                        if (gl != null) {
                             Button(onClick = {
-                                updateBookLoan(book.id, null, null, null, null)
+//                                updateBookLoan(book.id, null, null, null, null)
                                 onReturn(book.id)
                             }) { Text("Récupérer") }
                         } else {

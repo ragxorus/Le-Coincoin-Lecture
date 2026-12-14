@@ -41,22 +41,22 @@ fun AccountView(
                     vertical = 8.dp
                 )
         )
-        Text(
-            text = "Nombre de livres prêtés : " + accountState.lendedBookNumber.toString(),
-            modifier = Modifier.align(Alignment.Start)
-                .padding(
-                    horizontal = 16.dp,
-                    vertical = 8.dp
-                )
-        )
-        Text(
-            text = "Nombre de livres empruntés : " + accountState.borrowedBookNumber.toString(),
-            modifier = Modifier.align(Alignment.Start)
-                .padding(
-                    horizontal = 16.dp,
-                    vertical = 8.dp
-                )
-        )
+//        Text(
+//            text = "Nombre de livres prêtés : " + accountState.lendedBookNumber.toString(),
+//            modifier = Modifier.align(Alignment.Start)
+//                .padding(
+//                    horizontal = 16.dp,
+//                    vertical = 8.dp
+//                )
+//        )
+//        Text(
+//            text = "Nombre de livres empruntés : " + accountState.borrowedBookNumber.toString(),
+//            modifier = Modifier.align(Alignment.Start)
+//                .padding(
+//                    horizontal = 16.dp,
+//                    vertical = 8.dp
+//                )
+//        )
         Button(
             onClick = onDisconnect,
             modifier = Modifier.padding(

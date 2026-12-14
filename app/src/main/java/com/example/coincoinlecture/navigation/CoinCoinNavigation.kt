@@ -200,7 +200,8 @@ fun MainApp(
                     .apply()
 
                 newLoans = emptyList()
-            }
+            },
+            loanToBook = fireBaseViewModel::loanToBook,
         )
     }
 
@@ -372,7 +373,8 @@ fun MainApp(
 
                     onJoinWithCode = { code ->
                         nav.navigate("join/${Uri.encode(code)}")
-                    }
+                    },
+                    loanToBook = fireBaseViewModel::loanToBook
                 )
             }
 
@@ -455,7 +457,9 @@ fun MainApp(
                     },
 
                     onReturn = fireBaseViewModel::returnBook,
-                    updateBookLoan = fireBaseViewModel::updateBookLoan
+//                    updateBookLoan = fireBaseViewModel::updateBookLoan,
+                    loanToBook = fireBaseViewModel::loanToBook,
+                    bookToLoan = fireBaseViewModel::bookToLoan
                 )
             }
 
@@ -512,7 +516,7 @@ fun MainApp(
                         id,
                         pseudoTaken,
                         account,
-                        fireBaseViewModel::updateBookLoan,
+//                        fireBaseViewModel::updateBookLoan,
                         fireBaseViewModel::checkPseudo,
                         {
                             navigateTo(BOOK)

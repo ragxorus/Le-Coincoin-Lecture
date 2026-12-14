@@ -33,6 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.coincoinlecture.model.Book
 import com.example.coincoinlecture.model.Group
 import com.example.coincoinlecture.model.GroupLoan
 import com.example.coincoinlecture.model.Member
@@ -48,7 +49,8 @@ fun GroupView(
     onRemoveMember: (groupId: String, member: Member) -> Unit,
     onDeleteGroup: (groupId: String) -> Unit,
     onClaim: (groupId: String, memberId: String) -> Unit,
-    onJoinWithCode: (String) -> Unit
+    onJoinWithCode: (String) -> Unit,
+    loanToBook : (loan: GroupLoan) -> Book?
 ) {
     var showCodeDialog by remember { mutableStateOf(false) }
 
@@ -77,7 +79,7 @@ fun GroupView(
                 item { Text("Aucun groupe pour le moment. Appuie sur + pour en créer un.") }
             }
             items(groups, key = { it.id }) { group ->
-                GroupCard(group, loans.filter { it.groupId == group.id }, currentUid, onAddMember, onRemoveMember, onDeleteGroup, onClaim)
+                GroupCard(group, loans.filter { it.groupId == group.id }, currentUid, onAddMember, onRemoveMember, onDeleteGroup, onClaim, loanToBook)
             }
         }
         FloatingActionButton(
@@ -99,7 +101,8 @@ private fun GroupCard(
     onAddMember: (String, String) -> Unit,
     onRemoveMember: (String, Member) -> Unit,
     onDeleteGroup: (String) -> Unit,
-    onClaim: (String, String) -> Unit
+    onClaim: (String, String) -> Unit,
+    loanToBook : (loan: GroupLoan) -> Book?
 ) {
     val context = LocalContext.current
     var newMember by remember { mutableStateOf("") }
@@ -151,8 +154,11 @@ private fun GroupCard(
                 Text("Aucun livre prêté dans ce groupe")
             }
             loans.forEach { loan ->
-                val since = loan.startDate?.let { " (depuis le $it)" } ?: ""
-                Text("« ${loan.bookTitle} » : ${loan.ownerName} → ${loan.borrowerName}$since")
+                val b : Book? = loanToBook(loan)
+                if(b != null){
+                    val since = loan.startDate?.let { " (depuis le $it)" } ?: ""
+                    Text("« ${b.title} » : ${loan.ownerName} → ${loan.borrowerName}$since")
+                }
             }
 
             if (isOwner) {

@@ -9,8 +9,6 @@ data class GroupLoan(
     val groupId: String,
     val ownerUid: String,
     val ownerName: String,
-    val bookTitle: String,
-    val bookAuthor: String,
     val borrowerMemberId: String,
     val borrowerName: String,
     val startDate: LocalDate? = null,

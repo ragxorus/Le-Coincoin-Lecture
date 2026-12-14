@@ -127,11 +127,7 @@ fun BookFormView(
                         "",
                         isbn.trim(),
                         title.trim(),
-                        author.trim(),
-                        null,
-                        null,
-                        null,
-                        null
+                        author.trim()
                     )
                 )
 

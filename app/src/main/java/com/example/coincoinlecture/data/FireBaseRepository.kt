@@ -70,11 +70,7 @@ class FireBaseRepository(
         val book = hashMapOf(
             "isbn" to b.isbn,
             "title" to b.title,
-            "author" to b.author,
-            "lender" to b.lender,
-            "borrower" to b.borrower,
-            "startDate" to b.startDate?.toString(),
-            "maxDays" to b.maxDays
+            "author" to b.author
         )
         booksCollection().add(book).await()
     }
@@ -83,40 +79,36 @@ class FireBaseRepository(
         booksCollection().document(id).delete().await()
     }
 
-    //marque un livre comme prêté à un membre d'un groupe
-    suspend fun lendBook(bookId: String, lender: String, borrower: String, maxDays: Int?) {
-        val today = LocalDate.now()
-        val data = hashMapOf<String, Any?>(
-            "lender" to lender,
-            "borrower" to borrower,
-            "startDate" to today.toString(),
-            "endDate" to maxDays?.let { today.plusDays(it.toLong()).toString() },
-            "maxDays" to maxDays
-        )
-        booksCollection().document(bookId).update(data).await()
-    }
-
-    //le livre est rendu : on efface les infos de prêt
-    suspend fun returnBook(bookId: String) {
-        val data = hashMapOf<String, Any?>(
-            "lender" to null,
-            "borrower" to null,
-            "startDate" to null,
-            "endDate" to null,
-            "maxDays" to null
-        )
-        booksCollection().document(bookId).update(data).await()
-    }
+//    //marque un livre comme prêté à un membre d'un groupe
+//    suspend fun lendBook(bookId: String, lender: String, borrower: String, maxDays: Int?) {
+//        val today = LocalDate.now()
+//        val data = hashMapOf<String, Any?>(
+//            "lender" to lender,
+//            "borrower" to borrower,
+//            "startDate" to today.toString(),
+//            "endDate" to maxDays?.let { today.plusDays(it.toLong()).toString() },
+//            "maxDays" to maxDays
+//        )
+//        booksCollection().document(bookId).update(data).await()
+//    }
+//
+//    //le livre est rendu : on efface les infos de prêt
+//    suspend fun returnBook(bookId: String) {
+//        val data = hashMapOf<String, Any?>(
+//            "lender" to null,
+//            "borrower" to null,
+//            "startDate" to null,
+//            "endDate" to null,
+//            "maxDays" to null
+//        )
+//        booksCollection().document(bookId).update(data).await()
+//    }
 
     private fun DocumentSnapshot.toBook() = Book(
         id = id,
         isbn = getString("isbn") ?: "",
         title = getString("title") ?: "",
-        author = getString("author") ?: "",
-        lender = getString("lender"),
-        borrower = getString("borrower"),
-        startDate = getString("startDate")?.let(LocalDate::parse),
-        maxDays = getLong("maxDays")?.toInt(),
+        author = getString("author") ?: ""
     )
 
     fun booksFlow(uid: String): Flow<List<Book>> = callbackFlow {
@@ -132,24 +124,24 @@ class FireBaseRepository(
         awaitClose { registration.remove() }
     }
 
-    suspend fun updateBookLoan(
-        bookId: String,
-        lender: String?,
-        borrower: String?,
-        startDate: LocalDate?,
-        maxDays: Int?
-    ) {
-        val changes = hashMapOf<String, Any?>(
-            "lender" to lender,
-            "borrower" to borrower,
-            "startDate" to startDate?.toString(),   // même format que newBook
-            "maxDays" to maxDays
-        )
-        db.collection("Users").document(userId())
-            .collection("Books").document(bookId)
-            .update(changes)
-            .await()
-    }
+//    suspend fun updateBookLoan(
+//        bookId: String,
+//        lender: String?,
+//        borrower: String?,
+//        startDate: LocalDate?,
+//        maxDays: Int?
+//    ) {
+//        val changes = hashMapOf<String, Any?>(
+//            "lender" to lender,
+//            "borrower" to borrower,
+//            "startDate" to startDate?.toString(),   // même format que newBook
+//            "maxDays" to maxDays
+//        )
+//        db.collection("Users").document(userId())
+//            .collection("Books").document(bookId)
+//            .update(changes)
+//            .await()
+//    }
     // --------------------------------------------------------------- GROUPES
     // Les groupes sont dans la collection racine "Groups" pour pouvoir être partagés.
     // Champs : name, ownerId, memberUids (comptes qui ont rejoint), members (liste de {id, name, uid}).
@@ -265,8 +257,6 @@ class FireBaseRepository(
             "groupId" to groupId,
             "ownerUid" to userId(),
             "ownerName" to ownerName,
-            "bookTitle" to book.title,
-            "bookAuthor" to book.author,
             "borrowerMemberId" to member.id,
             "borrowerName" to member.name,
             "startDate" to today.toString(),
@@ -286,8 +276,6 @@ class FireBaseRepository(
         groupId = getString("groupId") ?: "",
         ownerUid = getString("ownerUid") ?: "",
         ownerName = getString("ownerName") ?: "",
-        bookTitle = getString("bookTitle") ?: "",
-        bookAuthor = getString("bookAuthor") ?: "",
         borrowerMemberId = getString("borrowerMemberId") ?: "",
         borrowerName = getString("borrowerName") ?: "",
         startDate = getString("startDate")?.let(LocalDate::parse),
@@ -311,8 +299,19 @@ class FireBaseRepository(
         emit(emptyList())
     }
 
+    suspend fun bookOfLoan(loan: GroupLoan): Book? {
+        val snap = db.collection("Users").document(loan.ownerUid)
+            .collection("Books").document(loan.id)
+            .get()
+            .await()
+        return if (snap.exists()) snap.toBook() else null
+    }
+
     //tous les prêts de tous mes groupes
     fun loansFlow(groupIds: List<String>): Flow<List<GroupLoan>> =
         if (groupIds.isEmpty()) flowOf(emptyList())
         else combine(groupIds.map { loansOfGroup(it) }) { arrays -> arrays.flatMap { it } }
+
+
 }
+

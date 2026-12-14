@@ -1,6 +1,7 @@
 package com.example.coincoinlecture.viewmodel
 
 import android.util.Log
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
@@ -32,6 +33,8 @@ import java.time.LocalDate
 import com.example.coincoinlecture.data.GoogleBooksRepository
 import com.example.coincoinlecture.model.GoogleBookInfo
 import com.example.coincoinlecture.BuildConfig
+import kotlin.collections.contains
+
 class FireBaseViewModel(
     private val auth: AuthRepository,
     private val db : FireBaseRepository
@@ -111,15 +114,15 @@ class FireBaseViewModel(
             initialValue = emptyList()
         )
 
-    fun updateBookLoan(
-        bookId: String,
-        lender: String?,
-        borrower: String?,
-        startDate: LocalDate?,
-        maxDays: Int?
-    ) = viewModelScope.launch {
-        db.updateBookLoan(bookId, lender, borrower, startDate, maxDays)
-    }
+//    fun updateBookLoan(
+//        bookId: String,
+//        lender: String?,
+//        borrower: String?,
+//        startDate: LocalDate?,
+//        maxDays: Int?
+//    ) = viewModelScope.launch {
+//        db.updateBookLoan(bookId, lender, borrower, startDate, maxDays)
+//    }
 
     fun deleteBook(id: String) = launchCatching {
         db.deleteBook(id)
@@ -129,12 +132,10 @@ class FireBaseViewModel(
     // prête un livre à un membre d'un groupe : met à jour le livre ET crée le prêt partagé
     fun lendBook(book: Book, groupId: String, member: Member, maxDays: Int?) = launchCatching {
         val lender = _pseudo.value.orEmpty()
-        db.lendBook(book.id, lender, member.name, maxDays)
         db.createLoan(book, groupId, lender, member, maxDays)
     }
 
     fun returnBook(bookId: String) = launchCatching {
-        db.returnBook(bookId)
         db.returnLoan(bookId)
     }
 
@@ -250,6 +251,44 @@ class FireBaseViewModel(
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = AccountState(pseudo = "", books = emptyList())
     )
+
+    private val loanBooks = mutableStateMapOf<String, Book>()
+
+    private val bookLoans = mutableStateMapOf<String, GroupLoan>()
+
+    fun loanToBook(loan: GroupLoan): Book? = loanBooks[loan.id]
+
+    fun bookToLoan(book: Book): GroupLoan? = bookLoans[book.id]
+
+    init {
+        viewModelScope.launch {
+            groupLoans.collect { loans ->
+                loanBooks.keys.retainAll(loans.map { it.id }.toSet())   // prêt terminé : on oublie le livre
+                loans.filter { it.id !in loanBooks }.forEach { loan ->
+                    launch {
+                        try {
+                            val book = db.bookOfLoan(loan)
+                            if (book != null && groupLoans.value.any { it.id == loan.id }) {
+                                loanBooks[loan.id] = book
+                            }
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            Log.e("FireBaseViewModel", "Livre du prêt ${loan.id} introuvable", e)
+                        }
+                    }
+                }
+            }
+        }
+
+        viewModelScope.launch {
+            groupLoans.collect { loans ->
+                val mine = loans.filter { it.ownerUid == auth.currentUserId }.associateBy { it.id }
+                bookLoans.keys.retainAll(mine.keys)   // livre rendu : le prêt disparaît
+                bookLoans.putAll(mine)
+            }
+        }
+    }
 
     companion object {
         fun factory(auth: AuthRepository, db: FireBaseRepository) = viewModelFactory {

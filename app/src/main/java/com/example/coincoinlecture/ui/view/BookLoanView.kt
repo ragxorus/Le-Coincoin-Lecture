@@ -27,7 +27,7 @@ fun BookLoanView(
     id: String,
     pseudoTaken : Boolean?,
     accountState: AccountState,
-    updateBookLoan: (String, String?, String?, LocalDate?, Int?) -> Unit,
+//    updateBookLoan: (String, String?, String?, LocalDate?, Int?) -> Unit,
     onPseudoChange: (String) -> Unit,
     onValidate: () -> Unit
 ) {
@@ -66,7 +66,7 @@ fun BookLoanView(
         Button(
             enabled = (maxDays != null && maxDays < 32 && pseudoTaken != null && pseudoTaken),
             onClick = {
-                updateBookLoan(id,accountState.pseudo,pseudo,LocalDate.now(),maxDays)
+//                updateBookLoan(id,accountState.pseudo,pseudo,LocalDate.now(),maxDays)
                 onValidate()
         }) {
             Text("Valider")
