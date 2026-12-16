@@ -3,12 +3,10 @@ package com.example.coincoinlecture.ui.scanner
 import android.Manifest
 import android.content.pm.PackageManager
 import android.util.Log
-
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.OptIn
-
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ExperimentalGetImage
 import androidx.camera.core.ImageAnalysis
@@ -16,33 +14,51 @@ import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
-
-import androidx.compose.foundation.layout.*
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-
+import androidx.compose.ui.zIndex
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
-
-import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.barcode.BarcodeScanner
 import com.google.mlkit.vision.barcode.BarcodeScannerOptions
 import com.google.mlkit.vision.barcode.BarcodeScanning
+import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.common.InputImage
-
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
-import androidx.compose.foundation.background
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.ui.text.input.KeyboardType
+
 @Composable
 fun IsbnScannerScreen(
     onIsbnDetected: (String) -> Unit,
@@ -53,7 +69,6 @@ fun IsbnScannerScreen(
     }
     val context = LocalContext.current
 
-    // Vérification de la permission caméra
     var hasCameraPermission by remember {
         mutableStateOf(
             ContextCompat.checkSelfPermission(
@@ -63,7 +78,6 @@ fun IsbnScannerScreen(
         )
     }
 
-    // Demande de permission à Android
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
@@ -76,80 +90,109 @@ fun IsbnScannerScreen(
         }
     }
 
-    // Bouton retour Android
     BackHandler {
         onClose()
     }
 
-    Column(
+    var showManualEntry by rememberSaveable { mutableStateOf(false) }
+
+    Surface(
         modifier = Modifier.fillMaxSize(),
-        horizontalAlignment = Alignment.CenterHorizontally
+        color = MaterialTheme.colorScheme.background
     ) {
-
-        Row(
+        Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+                .imePadding(),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
-
-            Text(
-                text = "Scanner un livre",
-                style = MaterialTheme.typography.titleLarge
-            )
-
-
-        }
-
-        if (hasCameraPermission) {
-
-            CameraPreview(
-                onIsbnDetected = onIsbnDetected,
-                onStatusChanged = { status = it },
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f)
-            )
-
-            Text(
-                text = "Place le code-barres au centre de la caméra.",
-                modifier = Modifier.padding(12.dp)
-            )
-
-        } else {
-
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(24.dp),
-                verticalArrangement = Arrangement.Center,
-                horizontalAlignment = Alignment.CenterHorizontally
+                    .background(MaterialTheme.colorScheme.background)
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("L'accès à la caméra est nécessaire pour scanner un livre.")
+                Text(
+                    text = "Scanner un livre",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onBackground
+                )
+            }
 
-                Spacer(modifier = Modifier.height(16.dp))
+            TextButton(
+                onClick = { showManualEntry = !showManualEntry },
+                modifier = Modifier
+                    .align(Alignment.Start)
+                    .padding(horizontal = 16.dp)
+            ) {
+                Text(
+                    if (showManualEntry) "Masquer la saisie manuelle"
+                    else "Saisir l'ISBN manuellement"
+                )
+            }
 
-                Button(
-                    onClick = {
-                        permissionLauncher.launch(Manifest.permission.CAMERA)
-                    }
+            if (showManualEntry) {
+                ManualIsbnEntry(
+                    onIsbnDetected = onIsbnDetected,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .zIndex(1f)
+                )
+            }
+
+            if (hasCameraPermission) {
+                CameraPreview(
+                    onIsbnDetected = onIsbnDetected,
+                    onStatusChanged = { status = it },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .clipToBounds()
+                )
+
+                if (!showManualEntry) {
+                    Text(
+                        text = "Place le code-barres au centre de la caméra.",
+                        color = MaterialTheme.colorScheme.onBackground,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(MaterialTheme.colorScheme.background)
+                            .padding(12.dp)
+                    )
+                }
+            } else {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .background(MaterialTheme.colorScheme.background)
+                        .padding(24.dp),
+                    verticalArrangement = Arrangement.Center,
+                    horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Text("Autoriser la caméra")
+                    Text(
+                        text = "L'accès à la caméra est nécessaire pour scanner un livre.",
+                        color = MaterialTheme.colorScheme.onBackground
+                    )
+
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    Button(
+                        onClick = {
+                            permissionLauncher.launch(Manifest.permission.CAMERA)
+                        }
+                    ) {
+                        Text("Autoriser la caméra")
+                    }
                 }
             }
         }
-
-        // Saisie manuelle, disponible même sans permission caméra
-        ManualIsbnEntry(
-            onIsbnDetected = onIsbnDetected,
-            modifier = Modifier.fillMaxWidth()
-        )
     }
 }
 
-
-// Affichage et gestion de la caméra
 @Composable
 private fun CameraPreview(
     onIsbnDetected: (String) -> Unit,
@@ -159,11 +202,8 @@ private fun CameraPreview(
     val currentOnStatusChanged by rememberUpdatedState(onStatusChanged)
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
-
-    // Évite d'utiliser une ancienne version du callback
     val currentOnIsbnDetected by rememberUpdatedState(onIsbnDetected)
 
-    // Configuration ML Kit : uniquement les codes EAN-13
     val scannerOptions = remember {
         BarcodeScannerOptions.Builder()
             .setBarcodeFormats(Barcode.FORMAT_EAN_13)
@@ -174,14 +214,13 @@ private fun CameraPreview(
         BarcodeScanning.getClient(scannerOptions)
     }
 
-    // Thread dédié à l'analyse des images
     val analysisExecutor = remember {
         Executors.newSingleThreadExecutor()
     }
 
-    // Vue qui affiche le flux vidéo
     val previewView = remember(context) {
         PreviewView(context).apply {
+            implementationMode = PreviewView.ImplementationMode.COMPATIBLE
             scaleType = PreviewView.ScaleType.FILL_CENTER
         }
     }
@@ -191,37 +230,27 @@ private fun CameraPreview(
     }
 
     DisposableEffect(lifecycleOwner, previewView) {
-
-        val cameraProviderFuture =
-            ProcessCameraProvider.getInstance(context)
-
+        val cameraProviderFuture = ProcessCameraProvider.getInstance(context)
         var cameraProvider: ProcessCameraProvider? = null
-
         val disposed = AtomicBoolean(false)
 
         cameraProviderFuture.addListener({
-
             if (!disposed.get()) {
-
                 try {
-
                     cameraProvider = cameraProviderFuture.get()
 
-                    // Configuration de l'aperçu caméra
                     val preview = Preview.Builder()
                         .build()
                         .also {
                             it.setSurfaceProvider(previewView.surfaceProvider)
                         }
 
-                    // Configuration de l'analyse des images
                     val imageAnalysis = ImageAnalysis.Builder()
                         .setBackpressureStrategy(
                             ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST
                         )
                         .build()
 
-                    // On branche notre analyseur ML Kit
                     imageAnalysis.setAnalyzer(
                         analysisExecutor,
                         IsbnAnalyzer(
@@ -235,7 +264,6 @@ private fun CameraPreview(
                         )
                     )
 
-                    // Activation de la caméra arrière
                     cameraProvider?.unbindAll()
 
                     cameraProvider?.bindToLifecycle(
@@ -244,32 +272,27 @@ private fun CameraPreview(
                         preview,
                         imageAnalysis
                     )
-
                 } catch (e: Exception) {
-
                     Log.e("IsbnScanner", "Erreur caméra", e)
-
                     cameraError = e.localizedMessage
                         ?: "Impossible de démarrer la caméra."
                 }
             }
-
         }, ContextCompat.getMainExecutor(context))
 
         onDispose {
-
             disposed.set(true)
-
             cameraProvider?.unbindAll()
-
             scanner.close()
-
             analysisExecutor.shutdown()
         }
     }
 
-    Box(modifier = modifier) {
-
+    Box(
+        modifier = modifier
+            .background(MaterialTheme.colorScheme.background)
+            .clipToBounds()
+    ) {
         AndroidView(
             factory = { previewView },
             modifier = Modifier.fillMaxSize()
@@ -287,33 +310,27 @@ private fun CameraPreview(
     }
 }
 
-
-// Analyse d'une image de la caméra
 private class IsbnAnalyzer(
     private val scanner: BarcodeScanner,
     private val onIsbnDetected: (String) -> Unit,
     private val onStatusChanged: (String) -> Unit
 ) : ImageAnalysis.Analyzer {
 
-    // Empêche de détecter plusieurs fois le même livre
     private val alreadyDetected = AtomicBoolean(false)
 
     @OptIn(ExperimentalGetImage::class)
     override fun analyze(imageProxy: ImageProxy) {
-
         if (alreadyDetected.get()) {
             imageProxy.close()
             return
         }
 
         val mediaImage = imageProxy.getImage()
-
         if (mediaImage == null) {
             imageProxy.close()
             return
         }
 
-        // Conversion de l'image CameraX vers une image ML Kit
         val image = InputImage.fromMediaImage(
             mediaImage,
             imageProxy.imageInfo.rotationDegrees
@@ -322,17 +339,13 @@ private class IsbnAnalyzer(
         try {
             scanner.process(image)
                 .addOnSuccessListener { barcodes ->
-
                     if (barcodes.isEmpty()) {
                         onStatusChanged("Aucun code-barres détecté")
                     }
 
                     for (barcode in barcodes) {
-
                         val value = barcode.rawValue ?: continue
-
                         Log.d("IsbnScanner", "Code détecté : $value")
-
                         onStatusChanged("Code détecté : $value")
 
                         val isIsbn =
@@ -354,11 +367,8 @@ private class IsbnAnalyzer(
                 .addOnCompleteListener {
                     imageProxy.close()
                 }
-
         } catch (e: Exception) {
-
             Log.e("IsbnScanner", "Erreur pendant l'analyse", e)
-
             imageProxy.close()
         }
     }
@@ -371,7 +381,6 @@ private fun ManualIsbnEntry(
 ) {
     var isbn by rememberSaveable { mutableStateOf("") }
 
-    // Nettoyage de l'ISBN avant validation
     val cleanIsbn = isbn
         .filter { it.isDigit() || it == 'X' || it == 'x' }
         .uppercase()
@@ -385,7 +394,10 @@ private fun ManualIsbnEntry(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Text("Ou saisir un ISBN manuellement")
+        Text(
+            text = "Ou saisir un ISBN manuellement",
+            color = MaterialTheme.colorScheme.onSurface
+        )
 
         OutlinedTextField(
             value = isbn,

@@ -1,4 +1,3 @@
-
 package com.example.coincoinlecture.data
 
 import android.util.Log
@@ -102,16 +101,18 @@ class GoogleBooksRepository(
                     .takeIf { it.isNotBlank() }
             }
 
+            // 5. Première de couverture (téléchargée, réduite et encodée en texte)
+            val coverUrl = extractCoverUrl(volumeInfo)
+            val cover = coverUrl?.let { downloadCover(it) }
+
             Log.d("GoogleBooks", "Titre final : $title")
             Log.d("GoogleBooks", "Auteur final : $author")
+            Log.d("GoogleBooks", "Couverture : $coverUrl (récupérée : ${cover != null})")
 
             if (title == null && author == null) {
                 null
             } else {
-                GoogleBookInfo(
-                    title = title,
-                    author = author
-                )
+                GoogleBookInfo(title = title, author = author, cover = cover)
             }
         }
 
@@ -143,6 +144,47 @@ class GoogleBooksRepository(
             connection.disconnect()
         }
     }
+
+    // Choisit la meilleure image disponible dans "imageLinks" (la fiche détaillée en contient plusieurs tailles)
+    private fun extractCoverUrl(volumeInfo: JSONObject): String? {
+        val links = volumeInfo.optJSONObject("imageLinks") ?: return null
+        val url = listOf("small", "medium", "thumbnail", "smallThumbnail").firstNotNullOfOrNull { links.stringOrNull(it) } ?: return null
+        // Google renvoie du http (bloqué par Android) et ajoute un effet de page cornée (edge=curl)
+        return url.replace("http://", "https://").replace("&edge=curl", "")
+    }
+
+    // Télécharge l'image de couverture, ne fait jamais échouer la recherche si ça rate
+    private fun downloadCover(url: String): String? {
+        return try {
+            val bytes = requestBytes(URL(url)) ?: return null
+            CoverImage.fromBytes(bytes)
+        } catch (e: Exception) {
+            Log.e("GoogleBooks", "Erreur couverture", e)
+            null
+        }
+    }
+
+    // Effectue une requête HTTP et retourne les octets reçus (image)
+    private fun requestBytes(url: URL): ByteArray? {
+        val connection = url.openConnection() as HttpURLConnection
+
+        try {
+            connection.requestMethod = "GET"
+            connection.connectTimeout = 10000
+            connection.readTimeout = 10000
+
+            if (connection.responseCode !in 200..299) {
+                Log.e("GoogleBooks", "Erreur HTTP couverture : ${connection.responseCode}")
+                return null
+            }
+
+            return connection.inputStream.use { it.readBytes() }
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun JSONObject.stringOrNull(name: String): String? = optString(name).takeIf { it.isNotBlank() && it != "null" }
 
     private fun normalizeIsbn(value: String): String {
         return value

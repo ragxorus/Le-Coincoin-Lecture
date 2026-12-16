@@ -476,14 +476,8 @@ fun MainApp(
                 )
             ) { entry ->
 
-                BookFormView(
-                    newBook = fireBaseViewModel::newBook,
-                    onAdd = {
-                        navigateTo(BOOK)
-                    },
-                    searchBookInfo = fireBaseViewModel::searchBookInfo,
-                    initialIsbn = entry.arguments?.getString("isbn")
-                )
+                // onBack : retour à l'écran précédent. onScanIsbn : ouvre le scanner en remplaçant le formulaire (pour ne pas empiler deux formulaires).
+                BookFormView(newBook = fireBaseViewModel::newBook, onAdd = { navigateTo(BOOK) }, searchBookInfo = fireBaseViewModel::searchBookInfo, initialIsbn = entry.arguments?.getString("isbn"), onBack = { nav.popBackStack() }, onScanIsbn = { nav.navigate(SCAN) { popUpTo(BOOK_FORM_ROUTE) { inclusive = true } } })
             }
 
 

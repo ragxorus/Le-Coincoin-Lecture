@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
@@ -83,15 +84,15 @@ fun BookView(
                     val b : Book?  = loanToBook(loan)
                     if(b != null){
                         Card(modifier = Modifier.fillMaxWidth()) {
-                            Column(
-                                modifier = Modifier.padding(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(5.dp)
-                            ) {
-                                Text(b.title, style = Typography.bodyLarge, fontWeight = FontWeight.Bold)
-                                Text("Auteur : ${b.author}", style = Typography.labelLarge)
-                                Text("Prêté par : ${loan.ownerName}", style = Typography.labelMedium)
-                                loan.startDate?.let { Text("Depuis le : $it", style = Typography.labelMedium) }
-                                loan.endDate?.let { Text("À rendre avant le : $it", style = Typography.labelMedium) }
+                            Row(modifier = Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                BookCover(cover = b.cover, modifier = Modifier.size(width = 64.dp, height = 96.dp))
+                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                    Text(b.title, style = Typography.bodyLarge, fontWeight = FontWeight.Bold)
+                                    Text("Auteur : ${b.author}", style = Typography.labelLarge)
+                                    Text("Prêté par : ${loan.ownerName}", style = Typography.labelMedium)
+                                    loan.startDate?.let { Text("Depuis le : $it", style = Typography.labelMedium) }
+                                    loan.endDate?.let { Text("À rendre avant le : $it", style = Typography.labelMedium) }
+                                }
                             }
                         }
                     }
@@ -107,28 +108,16 @@ fun BookView(
 //                val iLentIt = book.lender != null && book.lender == accountState.pseudo
 
                 Card(modifier = Modifier.fillMaxWidth()) {
-                    Column(
-                        modifier = Modifier.padding(horizontal = 16.dp),
-                        verticalArrangement = Arrangement.spacedBy(5.dp)
-                    ) {
-                        Text(
-                            text = book.title,
-                            style = Typography.bodyLarge,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(vertical = 8.dp)
-                        )
-                        Text(
-                            text = "Auteur : " + book.author,
-                            style = Typography.labelLarge
-                        )
-                        if (gl != null) {
-                            Text("Emprunté par : ${gl.borrowerName}", style = Typography.labelMedium)
-                            Text("Prêté par : ${gl.ownerName}", style = Typography.labelMedium)
-                            gl.startDate?.let {
-                                Text("Depuis le : $it", style = Typography.labelMedium)
-                            }
-                            gl.maxDays?.let {
-                                Text("Durée max : $it jours", style = Typography.labelMedium)
+                    Row(modifier = Modifier.padding(start = 16.dp, top = 12.dp, end = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        BookCover(cover = book.cover, modifier = Modifier.size(width = 64.dp, height = 96.dp))
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Text(text = book.title, style = Typography.bodyLarge, fontWeight = FontWeight.Bold)
+                            Text(text = "Auteur : " + book.author, style = Typography.labelLarge)
+                            if (gl != null) {
+                                Text("Emprunté par : ${gl.borrowerName}", style = Typography.labelMedium)
+                                Text("Prêté par : ${gl.ownerName}", style = Typography.labelMedium)
+                                gl.startDate?.let { Text("Depuis le : $it", style = Typography.labelMedium) }
+                                gl.maxDays?.let { Text("Durée max : $it jours", style = Typography.labelMedium) }
                             }
                         }
                     }
