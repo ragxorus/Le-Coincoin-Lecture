@@ -1,6 +1,10 @@
 package com.example.coincoinlecture.ui.view
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
+import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -156,6 +160,12 @@ fun GroupInfoView(
                 modifier = Modifier.padding(top = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                // copie UNIQUEMENT le code du groupe (sans le message d'invitation)
+                OutlinedButton(onClick = {
+                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    clipboard.setPrimaryClip(ClipData.newPlainText("Code du groupe", group.id))
+                    Toast.makeText(context, "Code copié", Toast.LENGTH_SHORT).show()
+                }) { Text("Copier le code") }
                 OutlinedButton(onClick = {
                     val text = "Rejoins mon groupe « ${group.name} » sur CoinCoin !\n" +
                             "coincoin://join/${group.id}\n\n" +

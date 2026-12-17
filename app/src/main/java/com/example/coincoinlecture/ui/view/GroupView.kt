@@ -47,7 +47,7 @@ fun GroupView(
         CodeDialog(
             onConfirm = { code ->
                 showCodeDialog = false
-                onJoinWithCode(code)
+                onJoinWithCode(extractGroupCode(code))
             },
             onDismiss = { showCodeDialog = false }
         )
@@ -100,6 +100,13 @@ fun GroupView(
             Icon(Icons.Default.Add, contentDescription = "Créer un groupe")
         }
     }
+}
+
+// Accepte un code seul, un lien coincoin://join/<code>, ou tout le message d'invitation collé :
+// dans tous les cas on ne garde que le code.
+private fun extractGroupCode(input: String): String {
+    Regex("join/([A-Za-z0-9]+)").find(input)?.let { return it.groupValues[1] }
+    return input.trim().split(Regex("\\s+")).last()
 }
 
 @Composable
