@@ -1,5 +1,6 @@
 package com.example.coincoinlecture.ui.view
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,6 +11,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.MoreVert
@@ -22,12 +25,15 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -56,7 +62,8 @@ fun RoomView(
     onDeleteRoom: () -> Unit,
     onAddCategory: (String) -> Unit,
     onRenameCategory: (categoryId: String, name: String) -> Unit,
-    onDeleteCategory: (categoryId: String) -> Unit
+    onDeleteCategory: (categoryId: String) -> Unit,
+    focusCategoryId: String? = null          // catégorie à montrer (arrivée depuis la recherche)
 ) {
     // la pièce a été supprimée (ou n'existe pas)
     if (room == null) {
@@ -69,6 +76,22 @@ fun RoomView(
 
     var dialog by remember { mutableStateOf<RoomDialog?>(null) }
     var menu by remember { mutableStateOf(false) }
+
+    val listState = rememberLazyListState()
+    // on ne défile qu'une fois : en revenant sur la page, la position est conservée
+    var alreadyScrolled by rememberSaveable { mutableStateOf(false) }
+
+    LaunchedEffect(focusCategoryId) {
+        val position = room.categories.indexOfFirst { it.id == focusCategoryId }
+        if (position >= 0 && !alreadyScrolled) {
+            alreadyScrolled = true
+            // chaque catégorie occupe son en-tête + ses livres (ou le message "étagère vide")
+            val index = room.categories.take(position).sumOf { category ->
+                1 + maxOf(1, books.count { it.categoryId == category.id })
+            }
+            listState.animateScrollToItem(index)
+        }
+    }
 
     when (val d = dialog) {
         null -> Unit
@@ -133,6 +156,7 @@ fun RoomView(
 
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
+            state = listState,
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -149,6 +173,7 @@ fun RoomView(
                     CategoryHeader(
                         category = category,
                         books = shelfBooks,
+                        highlighted = category.id == focusCategoryId,
                         onRename = { dialog = RoomDialog.RenameCategory(category) },
                         onDelete = { dialog = RoomDialog.DeleteCategory(category) }
                     )
@@ -181,12 +206,21 @@ fun RoomView(
 private fun CategoryHeader(
     category: Category,
     books: List<Book>,
+    highlighted: Boolean,
     onRename: () -> Unit,
     onDelete: () -> Unit
 ) {
     var menu by remember { mutableStateOf(false) }
 
-    Column(modifier = Modifier.fillMaxWidth()) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(
+                if (highlighted) MaterialTheme.colorScheme.tertiaryContainer else Color.Transparent,
+                RoundedCornerShape(8.dp)
+            )
+            .padding(horizontal = if (highlighted) 8.dp else 0.dp)
+    ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(

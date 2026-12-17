@@ -88,7 +88,7 @@ private const val GROUP_FORM = "group_form"
 private const val ACCOUNT = "account"
 private const val GROUP_CHAT = "group/{groupId}"
 private const val GROUP_INFO = "group_info/{groupId}"
-private const val ROOM = "room/{roomId}"
+private const val ROOM = "room/{roomId}?categoryId={categoryId}"
 private const val UNPLACED = "unplaced"
 
 
@@ -551,6 +551,11 @@ fun MainApp(
                 arguments = listOf(
                     navArgument("roomId") {
                         type = NavType.StringType
+                    },
+                    navArgument("categoryId") {
+                        type = NavType.StringType
+                        nullable = true
+                        defaultValue = null
                     }
                 )
             ) { entry ->
@@ -573,7 +578,8 @@ fun MainApp(
 
                     onAddCategory = { name -> fireBaseViewModel.addCategory(roomId, name) },
                     onRenameCategory = fireBaseViewModel::renameCategory,
-                    onDeleteCategory = fireBaseViewModel::deleteCategory
+                    onDeleteCategory = fireBaseViewModel::deleteCategory,
+                    focusCategoryId = entry.arguments?.getString("categoryId")
                 )
             }
 
@@ -607,7 +613,14 @@ fun MainApp(
 
             // RECHERCHE DANS MA BIBLIOTHÈQUE
             composable(BOOK_SEARCH) {
-                BookSearchView(books = account.books, onBack = { nav.popBackStack() })
+                BookSearchView(
+                    books = account.books,
+                    house = house,
+                    onOpenCategory = { roomId, categoryId ->
+                        nav.navigate("room/${Uri.encode(roomId)}?categoryId=${Uri.encode(categoryId)}")
+                    },
+                    onBack = { nav.popBackStack() }
+                )
             }
 
 
