@@ -57,6 +57,8 @@ import com.example.coincoinlecture.ui.view.AccountCreationView
 import com.example.coincoinlecture.ui.view.AccountView
 import com.example.coincoinlecture.ui.view.BookFormView
 import com.example.coincoinlecture.ui.view.BookLoanView
+import com.example.coincoinlecture.ui.view.BookSearchView
+import com.example.coincoinlecture.ui.view.allTags
 import com.example.coincoinlecture.ui.view.BookView
 import com.example.coincoinlecture.ui.view.GroupFormView
 import com.example.coincoinlecture.ui.view.GroupView
@@ -74,6 +76,7 @@ private const val BOOK_FORM = "book_form"
 private const val BOOK_FORM_ROUTE = "book_form?isbn={isbn}"
 private const val BOOK_LOAN = "book/{id}"
 private const val SCAN = "scan"
+private const val BOOK_SEARCH = "book_search"
 private const val GROUP = "group"
 private const val GROUP_FORM = "group_form"
 private const val ACCOUNT = "account"
@@ -449,6 +452,8 @@ fun MainApp(
                         navigateTo(BOOK_FORM)
                     },
 
+                    onSearch = { nav.navigate(BOOK_SEARCH) },
+                    onUpdateTags = fireBaseViewModel::updateTags,
                     onDeleteBook = fireBaseViewModel::deleteBook,
                     onLend = fireBaseViewModel::lendBook,
 
@@ -477,7 +482,13 @@ fun MainApp(
             ) { entry ->
 
                 // onBack : retour à l'écran précédent. onScanIsbn : ouvre le scanner en remplaçant le formulaire (pour ne pas empiler deux formulaires).
-                BookFormView(newBook = fireBaseViewModel::newBook, onAdd = { navigateTo(BOOK) }, searchBookInfo = fireBaseViewModel::searchBookInfo, initialIsbn = entry.arguments?.getString("isbn"), onBack = { nav.popBackStack() }, onScanIsbn = { nav.navigate(SCAN) { popUpTo(BOOK_FORM_ROUTE) { inclusive = true } } })
+                BookFormView(newBook = fireBaseViewModel::newBook, onAdd = { navigateTo(BOOK) }, searchBookInfo = fireBaseViewModel::searchBookInfo, initialIsbn = entry.arguments?.getString("isbn"), onBack = { nav.popBackStack() }, onScanIsbn = { nav.navigate(SCAN) { popUpTo(BOOK_FORM_ROUTE) { inclusive = true } } }, availableTags = allTags(account.books))
+            }
+
+
+            // RECHERCHE DANS MA BIBLIOTHÈQUE
+            composable(BOOK_SEARCH) {
+                BookSearchView(books = account.books, onBack = { nav.popBackStack() })
             }
 
 

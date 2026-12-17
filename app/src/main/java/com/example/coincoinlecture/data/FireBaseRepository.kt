@@ -67,8 +67,12 @@ class FireBaseRepository(
 
     //ajoute un nouveau livre dans la sous collections Books de l'utilisateur connecte
     suspend fun newBook(b : Book){
-        val book = hashMapOf("isbn" to b.isbn, "title" to b.title, "author" to b.author, "cover" to b.cover)
+        val book = hashMapOf("isbn" to b.isbn, "title" to b.title, "author" to b.author, "cover" to b.cover, "tags" to b.tags)
         booksCollection().add(book).await()
+    }
+
+    suspend fun updateTags(id: String, tags: List<String>) {
+        booksCollection().document(id).update("tags", tags).await()
     }
 
     suspend fun deleteBook(id: String) {
@@ -100,7 +104,7 @@ class FireBaseRepository(
 //        booksCollection().document(bookId).update(data).await()
 //    }
 
-    private fun DocumentSnapshot.toBook() = Book(id = id, isbn = getString("isbn") ?: "", title = getString("title") ?: "", author = getString("author") ?: "", cover = getString("cover") ?: "")
+    private fun DocumentSnapshot.toBook() = Book(id = id, isbn = getString("isbn") ?: "", title = getString("title") ?: "", author = getString("author") ?: "", cover = getString("cover") ?: "", tags = (get("tags") as? List<*>)?.filterIsInstance<String>() ?: emptyList())
 
     fun booksFlow(uid: String): Flow<List<Book>> = callbackFlow {
         val registration = db.collection("Users").document(uid)

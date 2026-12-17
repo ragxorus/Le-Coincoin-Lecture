@@ -124,6 +124,10 @@ class FireBaseViewModel(
 //        db.updateBookLoan(bookId, lender, borrower, startDate, maxDays)
 //    }
 
+    fun updateTags(bookId: String, tags: List<String>) = launchCatching {
+        db.updateTags(bookId, tags)
+    }
+
     fun deleteBook(id: String) = launchCatching {
         db.deleteBook(id)
         db.returnLoan(id)

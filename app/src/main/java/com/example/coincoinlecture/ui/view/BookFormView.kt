@@ -57,7 +57,8 @@ fun BookFormView(
     searchBookInfo: suspend (String) -> GoogleBookInfo?,
     initialIsbn: String? = null,
     onBack: () -> Unit,
-    onScanIsbn: () -> Unit
+    onScanIsbn: () -> Unit,
+    availableTags: List<String>
 ) {
     var isbn by rememberSaveable(initialIsbn) {
         mutableStateOf(initialIsbn.orEmpty())
@@ -75,6 +76,8 @@ fun BookFormView(
 
     // Couverture du livre : image réduite et encodée en base64 (voir CoverImage), null = aucune
     var cover by rememberSaveable(initialIsbn) { mutableStateOf<String?>(null) }
+
+    var tags by rememberSaveable { mutableStateOf(listOf<String>()) }
 
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -130,7 +133,7 @@ fun BookFormView(
     val canSubmit = !isSearching && title.isNotBlank() && author.isNotBlank()
 
     val submit = {
-        newBook(Book("", isbn.trim(), title.trim(), author.trim(), cover = cover.orEmpty()))
+        newBook(Book("", isbn.trim(), title.trim(), author.trim(), cover = cover.orEmpty(), tags = tags))
         onAdd()
     }
 
@@ -181,6 +184,8 @@ fun BookFormView(
             OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Titre") }, modifier = Modifier.fillMaxWidth())
 
             OutlinedTextField(value = author, onValueChange = { author = it }, label = { Text("Auteur") }, modifier = Modifier.fillMaxWidth())
+
+            TagSelector(available = availableTags, selected = tags, onChange = { tags = it })
 
             if (isSearching) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {

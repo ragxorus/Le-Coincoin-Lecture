@@ -12,7 +12,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Label
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -45,6 +49,8 @@ fun BookView(
     currentUid: String,
     borrowedLoans: List<GroupLoan>,
     onAdd: () -> Unit,
+    onSearch: () -> Unit,
+    onUpdateTags: (bookId: String, tags: List<String>) -> Unit,
     onDeleteBook: (String) -> Unit,
     onLend: (book: Book, groupId: String, member: Member, maxDays: Int?) -> Unit,   // prêt à un membre d'un groupe (fenêtre de choix)
     onLendToUser: (bookId: String) -> Unit,                                         // prêt à un utilisateur ayant un compte (écran BookLoanView)
@@ -68,6 +74,24 @@ fun BookView(
             onDismiss = { bookToLend = null }
         )
     }
+
+    // livre dont on modifie les tags (null = pas de dialogue)
+    var bookToTag by remember { mutableStateOf<Book?>(null) }
+
+    bookToTag?.let { book ->
+        EditTagsDialog(
+            book = book,
+            available = allTags(accountState.books),
+            onConfirm = { tags ->
+                onUpdateTags(book.id, tags)
+                bookToTag = null
+            },
+            onDismiss = { bookToTag = null }
+        )
+    }
+
+    // menu des boutons flottants (false = seul le bouton "..." est visible)
+    var fabExpanded by remember { mutableStateOf(false) }
 
     Box(modifier = Modifier.fillMaxSize()) {
         LazyColumn(
@@ -113,6 +137,9 @@ fun BookView(
                         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                             Text(text = book.title, style = Typography.bodyLarge, fontWeight = FontWeight.Bold)
                             Text(text = "Auteur : " + book.author, style = Typography.labelLarge)
+                            if (book.tags.isNotEmpty()) {
+                                Text(book.tags.joinToString(" · "), style = Typography.labelMedium)
+                            }
                             if (gl != null) {
                                 Text("Emprunté par : ${gl.borrowerName}", style = Typography.labelMedium)
                                 Text("Prêté par : ${gl.ownerName}", style = Typography.labelMedium)
@@ -137,6 +164,9 @@ fun BookView(
                             Button(onClick = { bookToLend = book }) { Text("Prêter") }
                             OutlinedButton(onClick = { onLendToUser(book.id) }) { Text("À un compte") }
                         }
+                        IconButton(onClick = { bookToTag = book }) {
+                            Icon(Icons.AutoMirrored.Filled.Label, contentDescription = "Modifier les tags")
+                        }
                         IconButton(onClick = { onDeleteBook(book.id) }) {
                             Icon(Icons.Default.Delete, contentDescription = "Supprimer")
                         }
@@ -144,13 +174,27 @@ fun BookView(
                 }
             }
         }
-        FloatingActionButton(
-            onClick = onAdd,
+        Column(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .padding(40.dp)
+                .padding(40.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            Icon(Icons.Default.Add, contentDescription = "Ajouter")
+            if (fabExpanded) {
+                FloatingActionButton(onClick = onSearch) {
+                    Icon(Icons.Default.Search, contentDescription = "Rechercher")
+                }
+                FloatingActionButton(onClick = onAdd) {
+                    Icon(Icons.Default.Add, contentDescription = "Ajouter")
+                }
+            }
+            FloatingActionButton(onClick = { fabExpanded = !fabExpanded }) {
+                Icon(
+                    imageVector = if (fabExpanded) Icons.Default.Close else Icons.Default.MoreHoriz,
+                    contentDescription = if (fabExpanded) "Fermer le menu" else "Ouvrir le menu"
+                )
+            }
         }
     }
 }
