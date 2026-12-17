@@ -2,13 +2,16 @@ package com.example.coincoinlecture.data
 
 import android.util.Log
 import com.example.coincoinlecture.model.Book
+import com.example.coincoinlecture.model.ChatMessage
 import com.example.coincoinlecture.model.Group
 import com.example.coincoinlecture.model.GroupLoan
+import com.example.coincoinlecture.model.House
 import com.example.coincoinlecture.model.Member
 import com.google.firebase.Firebase
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestoreException
+import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.firestore
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
@@ -31,7 +34,7 @@ class FireBaseRepository(
     fun userEmail(): String = auth.currentUserEmail ?: throw IllegalStateException("Not connected")
 
     //ajoute un nouvelle utilisateur dans la collections Users de la DB
-    suspend fun newUser(pseudo : String){
+    suspend fun newUser(pseudo: String) {
         val user = hashMapOf(
             "pseudo" to pseudo
         )
@@ -66,8 +69,14 @@ class FireBaseRepository(
         db.collection("Users").document(userId()).collection("Books")
 
     //ajoute un nouveau livre dans la sous collections Books de l'utilisateur connecte
-    suspend fun newBook(b : Book){
-        val book = hashMapOf("isbn" to b.isbn, "title" to b.title, "author" to b.author, "cover" to b.cover, "tags" to b.tags)
+    suspend fun newBook(b: Book) {
+        val book = hashMapOf(
+            "isbn" to b.isbn,
+            "title" to b.title,
+            "author" to b.author,
+            "cover" to b.cover,
+            "tags" to b.tags
+        )
         booksCollection().add(book).await()
     }
 
@@ -104,7 +113,15 @@ class FireBaseRepository(
 //        booksCollection().document(bookId).update(data).await()
 //    }
 
-    private fun DocumentSnapshot.toBook() = Book(id = id, isbn = getString("isbn") ?: "", title = getString("title") ?: "", author = getString("author") ?: "", cover = getString("cover") ?: "", tags = (get("tags") as? List<*>)?.filterIsInstance<String>() ?: emptyList())
+    private fun DocumentSnapshot.toBook() = Book(
+        id = id,
+        isbn = getString("isbn") ?: "",
+        title = getString("title") ?: "",
+        author = getString("author") ?: "",
+        cover = getString("cover") ?: "",
+        tags = (get("tags") as? List<*>)?.filterIsInstance<String>() ?: emptyList(),
+        categoryId = getString("categoryId")
+    )
 
     fun booksFlow(uid: String): Flow<List<Book>> = callbackFlow {
         val registration = db.collection("Users").document(uid)
@@ -203,7 +220,8 @@ class FireBaseRepository(
             if (!snap.exists()) fail("Ce groupe n'existe plus")
             val members = parseMembers(snap.get("members"))
             if (members.any { it.uid == uid }) fail("Tu es déjà assigné à quelqu'un dans ce groupe")
-            val target = members.firstOrNull { it.id == memberId } ?: fail("Cette personne n'existe plus")
+            val target =
+                members.firstOrNull { it.id == memberId } ?: fail("Cette personne n'existe plus")
             if (target.uid != null) fail("Quelqu'un s'est déjà assigné à ${target.name}")
 
             val updated = members.map { if (it.id == memberId) it.copy(uid = uid) else it }
@@ -219,7 +237,10 @@ class FireBaseRepository(
     }
 
     private fun fail(message: String): Nothing =
-        throw FirebaseFirestoreException(message, FirebaseFirestoreException.Code.FAILED_PRECONDITION)
+        throw FirebaseFirestoreException(
+            message,
+            FirebaseFirestoreException.Code.FAILED_PRECONDITION
+        )
 
     //tous les groupes dont l'utilisateur fait partie
     fun groupsFlow(uid: String): Flow<List<Group>> = callbackFlow {
@@ -307,5 +328,74 @@ class FireBaseRepository(
         if (groupIds.isEmpty()) flowOf(emptyList())
         else combine(groupIds.map { loansOfGroup(it) }) { arrays -> arrays.flatMap { it } }
 
+    // ------------------------------------------------------- RANGEMENT (MAISON)
+    // Toute la maison (étages > pièces > catégories) tient dans un seul document :
+    // Users/{uid}/House/layout
 
-}
+    private fun houseDoc(uid: String) =
+        db.collection("Users").document(uid).collection("House").document("layout")
+
+    suspend fun saveHouse(house: House) {
+        houseDoc(userId()).set(house.toMap()).await()
+    }
+
+    fun houseFlow(uid: String): Flow<House> = callbackFlow {
+        val registration = houseDoc(uid).addSnapshotListener { snapshot, error ->
+            if (error != null) {
+                close(error)
+                return@addSnapshotListener
+            }
+            trySend(House.fromMap(snapshot?.data))
+        }
+        awaitClose { registration.remove() }
+    }
+
+    //range un livre dans une catégorie (null = le sortir de la maison)
+    suspend fun setBookCategory(bookId: String, categoryId: String?) {
+        booksCollection().document(bookId)
+            .update("categoryId", categoryId ?: FieldValue.delete())
+            .await()
+    }
+
+    // --------------------------------------------------------------- CHAT
+    // Groups/{groupId}/Messages/{messageId}
+
+    private fun messagesCollection(groupId: String) =
+        groups.document(groupId).collection("Messages")
+
+    suspend fun sendMessage(groupId: String, senderName: String, text: String) {
+        val data = hashMapOf<String, Any>(
+            "senderUid" to userId(),
+            "senderName" to senderName,
+            "text" to text,
+            "createdAt" to FieldValue.serverTimestamp()
+        )
+        messagesCollection(groupId).add(data).await()
+    }
+
+    private fun DocumentSnapshot.toChatMessage() = ChatMessage(
+        id = id,
+        senderUid = getString("senderUid") ?: "",
+        senderName = getString("senderName") ?: "",
+        text = getString("text") ?: "",
+        // ESTIMATE : un message qu'on vient d'envoyer a déjà une heure avant la confirmation du serveur
+        createdAt = getTimestamp("createdAt", DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+            ?.toDate()?.time ?: System.currentTimeMillis()
+    )
+
+    //les 200 derniers messages, du plus récent au plus ancien
+    fun messagesFlow(groupId: String): Flow<List<ChatMessage>> = callbackFlow {
+        val registration = messagesCollection(groupId)
+            .orderBy("createdAt", Query.Direction.DESCENDING)
+            .limit(200)
+            .addSnapshotListener { snapshot, error ->
+                if (error != null) {
+                    close(error)
+                    return@addSnapshotListener
+                }
+                trySend(snapshot?.documents?.map { it.toChatMessage() } ?: emptyList())
+            }
+        awaitClose { registration.remove() }
+    }
+
+}

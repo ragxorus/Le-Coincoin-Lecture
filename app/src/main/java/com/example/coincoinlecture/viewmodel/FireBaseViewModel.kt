@@ -9,8 +9,10 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.coincoinlecture.data.AuthRepository
 import com.example.coincoinlecture.data.FireBaseRepository
 import com.example.coincoinlecture.model.Book
+import com.example.coincoinlecture.model.ChatMessage
 import com.example.coincoinlecture.model.Group
 import com.example.coincoinlecture.model.GroupLoan
+import com.example.coincoinlecture.model.House
 import com.example.coincoinlecture.model.Member
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -26,9 +28,11 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlin.coroutines.cancellation.CancellationException
+import java.util.UUID
 import java.time.LocalDate
 import com.example.coincoinlecture.data.GoogleBooksRepository
 import com.example.coincoinlecture.model.GoogleBookInfo
@@ -246,6 +250,97 @@ class FireBaseViewModel(
             }
             onDone(error)
         }
+    }
+
+    // --------------------------------------------------------------- CHAT
+
+    // groupe dont le chat est ouvert (null = aucun)
+    private val _chatGroupId = MutableStateFlow<String?>(null)
+
+    fun openChat(groupId: String) {
+        _chatGroupId.value = groupId
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val messages: StateFlow<List<ChatMessage>> = _chatGroupId
+        .flatMapLatest { id ->
+            if (id == null) {
+                flowOf(emptyList())
+            } else {
+                db.messagesFlow(id)
+                    .onStart { emit(emptyList()) }      // évite d'afficher les messages du groupe précédent
+                    .catch { e ->
+                        Log.e("FireBaseViewModel", "Erreur lecture du chat", e)
+                        emit(emptyList())
+                    }
+            }
+        }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = emptyList()
+        )
+
+    // le message est signé du nom du membre auquel l'utilisateur s'est assigné (sinon de son pseudo)
+    fun sendMessage(groupId: String, text: String) = launchCatching {
+        val clean = text.trim()
+        val uid = auth.currentUserId
+        if (clean.isEmpty() || uid == null) return@launchCatching
+        val name = groups.value.firstOrNull { it.id == groupId }
+            ?.members?.firstOrNull { it.uid == uid }?.name
+            ?: _pseudo.value.orEmpty()
+        db.sendMessage(groupId, name, clean)
+    }
+
+    // ------------------------------------------------------ RANGEMENT (MAISON)
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val house: StateFlow<House> = auth.userId
+        .flatMapLatest { uid ->
+            if (uid == null) {
+                flowOf(House())
+            } else {
+                db.houseFlow(uid).catch { e ->
+                    Log.e("FireBaseViewModel", "Erreur lecture de la maison", e)
+                    emit(House())
+                }
+            }
+        }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = House()
+        )
+
+    // applique une modification à la maison puis l'enregistre
+    private fun editHouse(change: (House) -> House) = launchCatching {
+        db.saveHouse(change(house.value))
+    }
+
+    fun addFloor(name: String) = editHouse { it.addFloor(name) }
+    fun renameFloor(floorId: String, name: String) = editHouse { it.renameFloor(floorId, name) }
+    fun deleteFloor(floorId: String) = editHouse { it.deleteFloor(floorId) }
+
+    fun addRoom(floorId: String, name: String) = editHouse { it.addRoom(floorId, name) }
+    fun renameRoom(roomId: String, name: String) = editHouse { it.renameRoom(roomId, name) }
+    fun deleteRoom(roomId: String) = editHouse { it.deleteRoom(roomId) }
+
+    fun addCategory(roomId: String, name: String) = editHouse { it.addCategory(roomId, name) }
+    fun renameCategory(categoryId: String, name: String) = editHouse { it.renameCategory(categoryId, name) }
+    fun deleteCategory(categoryId: String) = editHouse { it.deleteCategory(categoryId) }
+
+    // range un livre dans une catégorie (null = non rangé)
+    fun moveBook(bookId: String, categoryId: String?) = launchCatching {
+        db.setBookCategory(bookId, categoryId)
+    }
+
+    // crée une catégorie dans une pièce ET y range tout de suite le livre
+    fun moveBookToNewCategory(bookId: String, roomId: String, name: String) = launchCatching {
+        val n = name.trim()
+        if (n.isEmpty()) return@launchCatching
+        val categoryId = UUID.randomUUID().toString()
+        db.saveHouse(house.value.addCategory(roomId, n, categoryId))
+        db.setBookCategory(bookId, categoryId)
     }
 
     val accountState: StateFlow<AccountState> = combine(_pseudo, books) { pseudo, bookList ->

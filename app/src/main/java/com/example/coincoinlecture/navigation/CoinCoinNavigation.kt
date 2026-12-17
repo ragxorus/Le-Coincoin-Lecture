@@ -6,6 +6,7 @@ import android.widget.Toast
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -57,14 +58,19 @@ import com.example.coincoinlecture.ui.view.AccountCreationView
 import com.example.coincoinlecture.ui.view.AccountView
 import com.example.coincoinlecture.ui.view.BookFormView
 import com.example.coincoinlecture.ui.view.BookLoanView
+import com.example.coincoinlecture.ui.view.BookActions
+import com.example.coincoinlecture.ui.view.GroupChatView
 import com.example.coincoinlecture.ui.view.BookSearchView
 import com.example.coincoinlecture.ui.view.allTags
-import com.example.coincoinlecture.ui.view.BookView
 import com.example.coincoinlecture.ui.view.GroupFormView
+import com.example.coincoinlecture.ui.view.GroupInfoView
 import com.example.coincoinlecture.ui.view.GroupView
+import com.example.coincoinlecture.ui.view.HouseView
 import com.example.coincoinlecture.ui.view.JoinGroupView
 import com.example.coincoinlecture.ui.view.LoginView
 import com.example.coincoinlecture.ui.view.NewLoanDialog
+import com.example.coincoinlecture.ui.view.RoomView
+import com.example.coincoinlecture.ui.view.UnplacedView
 
 import com.example.coincoinlecture.viewmodel.AuthViewModel
 import com.example.coincoinlecture.viewmodel.FireBaseViewModel
@@ -80,6 +86,10 @@ private const val BOOK_SEARCH = "book_search"
 private const val GROUP = "group"
 private const val GROUP_FORM = "group_form"
 private const val ACCOUNT = "account"
+private const val GROUP_CHAT = "group/{groupId}"
+private const val GROUP_INFO = "group_info/{groupId}"
+private const val ROOM = "room/{roomId}"
+private const val UNPLACED = "unplaced"
 
 
 @Composable
@@ -162,6 +172,8 @@ fun MainApp(
     val groups by fireBaseViewModel.groups.collectAsStateWithLifecycle()
     val groupLoans by fireBaseViewModel.groupLoans.collectAsStateWithLifecycle()
     val borrowedLoans by fireBaseViewModel.borrowedLoans.collectAsStateWithLifecycle()
+    val house by fireBaseViewModel.house.collectAsStateWithLifecycle()
+    val messages by fireBaseViewModel.messages.collectAsStateWithLifecycle()
 
 
     // Prêts dont l'utilisateur n'a pas encore été averti.
@@ -230,6 +242,22 @@ fun MainApp(
         }
     }
 
+
+    // Tout ce que peut faire une carte de livre (prêter, ranger, supprimer...)
+    val bookActions = BookActions(
+        groups = groups,
+        currentUid = userId,
+        house = house,
+        onLend = fireBaseViewModel::lendBook,
+        onLendToUser = { id -> navigateTo("book/${Uri.encode(id)}") },
+        onReturn = fireBaseViewModel::returnBook,
+        onDelete = fireBaseViewModel::deleteBook,
+        onMove = fireBaseViewModel::moveBook,
+        onMoveToNewCategory = fireBaseViewModel::moveBookToNewCategory,
+        onUpdateTags = fireBaseViewModel::updateTags,
+        availableTags = allTags(account.books),
+        bookToLoan = fireBaseViewModel::bookToLoan
+    )
 
     val showBar = route in setOf(BOOK, SCAN, GROUP)
 
@@ -319,7 +347,9 @@ fun MainApp(
         NavHost(
             navController = nav,
             startDestination = BOOK,
-            modifier = Modifier.padding(innerPadding)
+            modifier = Modifier
+                .padding(innerPadding)
+                .consumeWindowInsets(innerPadding)
         ) {
 
             // SCANNER ISBN
@@ -345,38 +375,92 @@ fun MainApp(
             }
 
 
-            // GROUPES
+            // GROUPES : liste des groupes
             composable(GROUP) {
                 GroupView(
                     groups = groups,
                     loans = groupLoans,
-                    currentUid = userId,
+
+                    onOpenGroup = { id ->
+                        nav.navigate("group/${Uri.encode(id)}")
+                    },
 
                     onCreateGroup = {
                         navigateTo(GROUP_FORM)
                     },
 
+                    onJoinWithCode = { code ->
+                        nav.navigate("join/${Uri.encode(code)}")
+                    }
+                )
+            }
+
+
+            // DISCUSSION D'UN GROUPE
+            composable(
+                route = GROUP_CHAT,
+                arguments = listOf(
+                    navArgument("groupId") {
+                        type = NavType.StringType
+                    }
+                )
+            ) { entry ->
+
+                val groupId = entry.arguments?.getString("groupId").orEmpty()
+
+                LaunchedEffect(groupId) {
+                    fireBaseViewModel.openChat(groupId)
+                }
+
+                GroupChatView(
+                    group = groups.firstOrNull { it.id == groupId },
+                    messages = messages,
+                    currentUid = userId,
+                    onSend = { text ->
+                        fireBaseViewModel.sendMessage(groupId, text)
+                    },
+                    onBack = { nav.popBackStack() },
+                    onOpenInfo = {
+                        nav.navigate("group_info/${Uri.encode(groupId)}")
+                    }
+                )
+            }
+
+
+            // INFOS D'UN GROUPE (membres, prêts, partage)
+            composable(
+                route = GROUP_INFO,
+                arguments = listOf(
+                    navArgument("groupId") {
+                        type = NavType.StringType
+                    }
+                )
+            ) { entry ->
+
+                val groupId = entry.arguments?.getString("groupId").orEmpty()
+
+                GroupInfoView(
+                    group = groups.firstOrNull { it.id == groupId },
+                    loans = groupLoans.filter { it.groupId == groupId },
+                    currentUid = userId,
+                    onBack = { nav.popBackStack() },
+
                     onAddMember = fireBaseViewModel::addMember,
                     onRemoveMember = fireBaseViewModel::removeMember,
-                    onDeleteGroup = fireBaseViewModel::deleteGroup,
 
-                    onClaim = { groupId, memberId ->
+                    onDeleteGroup = { id ->
+                        fireBaseViewModel.deleteGroup(id)
+                        nav.popBackStack(GROUP, false)      // retour à la liste des groupes
+                    },
 
-                        fireBaseViewModel.claimMember(groupId, memberId) { error ->
-
+                    onClaim = { gid, memberId ->
+                        fireBaseViewModel.claimMember(gid, memberId) { error ->
                             error?.let {
-                                Toast.makeText(
-                                    context,
-                                    it,
-                                    Toast.LENGTH_LONG
-                                ).show()
+                                Toast.makeText(context, it, Toast.LENGTH_LONG).show()
                             }
                         }
                     },
 
-                    onJoinWithCode = { code ->
-                        nav.navigate("join/${Uri.encode(code)}")
-                    },
                     loanToBook = fireBaseViewModel::loanToBook
                 )
             }
@@ -440,31 +524,66 @@ fun MainApp(
             }
 
 
-            // LISTE DES LIVRES
+            // MA MAISON : étages, pièces, livres à ranger, emprunts
             composable(BOOK) {
-                BookView(
-                    accountState = account,
-                    groups = groups,
-                    currentUid = userId,
+                HouseView(
+                    books = account.books,
+                    house = house,
                     borrowedLoans = borrowedLoans,
-
-                    onAdd = {
-                        navigateTo(BOOK_FORM)
-                    },
-
-                    onSearch = { nav.navigate(BOOK_SEARCH) },
-                    onUpdateTags = fireBaseViewModel::updateTags,
-                    onDeleteBook = fireBaseViewModel::deleteBook,
-                    onLend = fireBaseViewModel::lendBook,
-
-                    onLendToUser = { id ->
-                        navigateTo("book/${Uri.encode(id)}")
-                    },
-
-                    onReturn = fireBaseViewModel::returnBook,
-//                    updateBookLoan = fireBaseViewModel::updateBookLoan,
                     loanToBook = fireBaseViewModel::loanToBook,
-                    bookToLoan = fireBaseViewModel::bookToLoan
+
+                    onAddBook = { navigateTo(BOOK_FORM) },
+                    onSearch = { nav.navigate(BOOK_SEARCH) },
+                    onOpenRoom = { id -> nav.navigate("room/${Uri.encode(id)}") },
+                    onOpenUnplaced = { nav.navigate(UNPLACED) },
+
+                    onAddFloor = fireBaseViewModel::addFloor,
+                    onRenameFloor = fireBaseViewModel::renameFloor,
+                    onDeleteFloor = fireBaseViewModel::deleteFloor,
+                    onAddRoom = fireBaseViewModel::addRoom
+                )
+            }
+
+
+            // UNE PIÈCE
+            composable(
+                route = ROOM,
+                arguments = listOf(
+                    navArgument("roomId") {
+                        type = NavType.StringType
+                    }
+                )
+            ) { entry ->
+
+                val roomId = entry.arguments?.getString("roomId").orEmpty()
+                val found = house.findRoom(roomId)
+
+                RoomView(
+                    floor = found?.first,
+                    room = found?.second,
+                    books = account.books,
+                    actions = bookActions,
+                    onBack = { nav.popBackStack() },
+
+                    onRenameRoom = { name -> fireBaseViewModel.renameRoom(roomId, name) },
+                    onDeleteRoom = {
+                        fireBaseViewModel.deleteRoom(roomId)
+                        nav.popBackStack()
+                    },
+
+                    onAddCategory = { name -> fireBaseViewModel.addCategory(roomId, name) },
+                    onRenameCategory = fireBaseViewModel::renameCategory,
+                    onDeleteCategory = fireBaseViewModel::deleteCategory
+                )
+            }
+
+
+            // LIVRES PAS ENCORE RANGÉS
+            composable(UNPLACED) {
+                UnplacedView(
+                    books = account.books,
+                    actions = bookActions,
+                    onBack = { nav.popBackStack() }
                 )
             }
 
